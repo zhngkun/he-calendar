@@ -1,6 +1,6 @@
 {
   "name": "he-calendar",
-  "version": "1.5.0",
+  "version": "1.7.0",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -8,13 +8,14 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "test": "node --test tests/calendar-core.test.mjs tests/weather-service.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
     "@cfworker/json-schema": "^4.1.1",
     "dayjs": "^1.11.19",
     "lucide-vue-next": "^0.563.0",
-    "tyme4ts": "^1.4.2",
+    "tyme4ts": "^1.5.5",
     "vue": "^3.5.13"
   },
   "devDependencies": {

@@ -10,6 +10,11 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+# 开发服务器同步的 CommonJS preload，源文件位于 src/preload/
+public/preload/services.js
+public/preload/calendar-core.js
+# 设计草稿不参与版本发布
+logo-draft/
 *.local
 
 # Editor directories and files

@@ -1,38 +1,41 @@
-import {
+const {
   SolarDay,
   PengZu,
   FetusDay,
-} from 'tyme4ts'
+} = require('tyme4ts')
 
-export function parseDate(dateStr) {
-  if (dateStr) {
-    const m = dateStr.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
-    if (!m) throw new Error('日期格式必须为 YYYY-MM-DD')
-    const parsed = { year: +m[1], month: +m[2], day: +m[3] }
-    const actual = new Date(parsed.year, parsed.month - 1, parsed.day)
-    const isValid = actual.getFullYear() === parsed.year
-      && actual.getMonth() + 1 === parsed.month
-      && actual.getDate() === parsed.day
-    if (!isValid) throw new Error('日期不存在，请检查年月日是否正确')
-    return parsed
+function parseDate(dateStr) {
+  if (dateStr === undefined || dateStr === null) {
+    const now = new Date()
+    return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() }
   }
-  const now = new Date()
-  return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() }
+  if (typeof dateStr !== 'string') throw new Error('日期格式必须为 YYYY-MM-DD')
+  const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!m) throw new Error('日期格式必须为 YYYY-MM-DD')
+  const parsed = { year: +m[1], month: +m[2], day: +m[3] }
+  const actual = new Date(parsed.year, parsed.month - 1, parsed.day)
+  const isValid = actual.getFullYear() === parsed.year
+    && actual.getMonth() + 1 === parsed.month
+    && actual.getDate() === parsed.day
+  if (!isValid) throw new Error('日期不存在，请检查年月日是否正确')
+  return parsed
 }
 
-export function addDays(year, month, day, n) {
+function addDays(year, month, day, n) {
   const d = new Date(year, month - 1, day)
   d.setDate(d.getDate() + n)
   return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() }
 }
 
-export function fmtDate(year, month, day) {
+function fmtDate(year, month, day) {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
 const internationalFestivals = {
   '2-14': '情人节',
   '4-1': '愚人节',
+  '8-15': '日本投降日',
+  '9-3': '抗战胜利纪念日',
   '10-31': '万圣节',
   '11-11': '光棍节',
   '12-24': '平安夜',
@@ -89,6 +92,8 @@ const festivalDescriptions = {
   建军节: '中国人民解放军建军纪念日',
   教师节: '尊师重教，感恩教师的节日',
   国庆节: '中华人民共和国成立纪念日',
+  日本投降日: '1945年8月15日，日本宣布接受《波茨坦公告》无条件投降',
+  抗战胜利纪念日: '9月3日中国人民抗日战争胜利纪念日，铭记历史、缅怀先烈',
   情人节: '西方传统情人节，表达爱意的浪漫日子',
   愚人节: '西方民间节日，相互开玩笑的欢乐日',
   母亲节: '感恩母亲的节日，五月第二个星期日',
@@ -156,9 +161,9 @@ function normalizeName(name) {
   return festivalNameMap[name] || name
 }
 
-export const weekDayNames = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
+const weekDayNames = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
 
-export function collectFestivals(year, month, day) {
+function collectFestivals(year, month, day) {
   const solarDay = SolarDay.fromYmd(year, month, day)
   const lunarDay = solarDay.getLunarDay()
   const festivals = []
@@ -190,7 +195,7 @@ export function collectFestivals(year, month, day) {
   return festivals
 }
 
-export function getDateInfo({ date } = {}) {
+function getDateInfo({ date } = {}) {
   const { year, month, day } = parseDate(date)
   const solarDay = SolarDay.fromYmd(year, month, day)
   const lunarDay = solarDay.getLunarDay()
@@ -226,7 +231,7 @@ export function getDateInfo({ date } = {}) {
   }
 }
 
-export function getAlmanac({ date } = {}) {
+function getAlmanac({ date } = {}) {
   const { year, month, day } = parseDate(date)
   const solarDay = SolarDay.fromYmd(year, month, day)
   const lunarDay = solarDay.getLunarDay()
@@ -251,19 +256,25 @@ export function getAlmanac({ date } = {}) {
   }
 }
 
-export function getFestivals({ start_date, end_date } = {}) {
+function getFestivals({ start_date, end_date } = {}) {
   const start = parseDate(start_date)
   let end
-  if (end_date) {
+  if (end_date !== undefined && end_date !== null) {
     end = parseDate(end_date)
   }
   if (!end) end = addDays(start.year, start.month, start.day, 30)
 
+  const startTs = Date.UTC(start.year, start.month - 1, start.day)
+  const endTs = Date.UTC(end.year, end.month - 1, end.day)
+  if (endTs < startTs) throw new Error('结束日期不能早于起始日期')
+  // 工具逐日同步计算，限制跨度避免超长区间阻塞插件进程
+  if (endTs - startTs >= 400 * 86400000) throw new Error('日期范围一次最多查询 400 天')
+
   const results = []
   let cur = { ...start }
-  const endTs = new Date(end.year, end.month - 1, end.day).getTime()
+  const endLocalTs = new Date(end.year, end.month - 1, end.day).getTime()
 
-  while (new Date(cur.year, cur.month - 1, cur.day).getTime() <= endTs) {
+  while (new Date(cur.year, cur.month - 1, cur.day).getTime() <= endLocalTs) {
     const festivals = collectFestivals(cur.year, cur.month, cur.day)
     if (festivals.length > 0) {
       const today = new Date()
@@ -288,8 +299,10 @@ export function getFestivals({ start_date, end_date } = {}) {
   }
 }
 
-export function searchNextFestival({ festival_name } = {}) {
-  if (!festival_name) throw new Error('必须提供 festival_name 参数')
+function searchNextFestival({ festival_name } = {}) {
+  if (typeof festival_name !== 'string' || !festival_name.trim()) {
+    throw new Error('必须提供非空的 festival_name 参数')
+  }
 
   const keyword = festival_name.trim()
   const today = new Date()
@@ -329,7 +342,7 @@ const shichenTimeRanges = ['23:00-01:00', '01:00-03:00', '03:00-05:00', '05:00-0
 const twelveGods = ['青龙', '明堂', '天刑', '朱雀', '金匮', '天德', '白虎', '玉堂', '天牢', '玄武', '司命', '勾陈']
 const yellowRoadGods = new Set(['青龙', '明堂', '金匮', '天德', '玉堂', '司命'])
 
-export function getShichen({ date } = {}) {
+function getShichen({ date } = {}) {
   const { year, month, day } = parseDate(date)
   const solarDay = SolarDay.fromYmd(year, month, day)
   const lunarDay = solarDay.getLunarDay()
@@ -366,4 +379,17 @@ export function getShichen({ date } = {}) {
     current_shichen: currentIdx >= 0 ? shichenNames[currentIdx] : null,
     hours: result,
   }
+}
+
+module.exports = {
+  parseDate,
+  addDays,
+  fmtDate,
+  weekDayNames,
+  collectFestivals,
+  getDateInfo,
+  getAlmanac,
+  getFestivals,
+  searchNextFestival,
+  getShichen,
 }
